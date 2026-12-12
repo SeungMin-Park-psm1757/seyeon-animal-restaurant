@@ -24,15 +24,28 @@ export function useFeedingGesture({ phase, zone, choose, dragging, cancel, unloc
   }
   useEffect(() => {
     const hidden = () => { if (document.hidden) abort(); };
+    // A touch that starts on food belongs to pointerup. Never synthesize a
+    // click on a different screen if the button disappears mid-touch.
+    const suppressFoodClick = (event: TouchEvent) => {
+      if (event.cancelable && event.target instanceof Element && event.target.closest('.food-card')) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener('touchstart', suppressFoodClick, { passive: false });
     window.addEventListener('blur', abort);
     window.addEventListener('resize', abort);
     document.addEventListener('visibilitychange', hidden);
     return () => {
       clearPointer(); clearTimeout(returnTimer.current);
+      document.removeEventListener('touchstart', suppressFoodClick);
       window.removeEventListener('blur', abort); window.removeEventListener('resize', abort);
       document.removeEventListener('visibilitychange', hidden);
     };
   }, []);
+  useEffect(() => {
+    // A scene change can detach the pressed button before pointerup reaches it.
+    if (phase !== 'ready' && phase !== 'dragging' && active.current) abort();
+  }, [phase]);
   function returnHome(current: Active) {
     const rect = current.element.getBoundingClientRect();
     setGhost({ food: current.food, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 + 42, returning: true });

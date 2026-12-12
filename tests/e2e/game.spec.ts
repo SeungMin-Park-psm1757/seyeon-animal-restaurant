@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 const sequence = ['carrot', 'banana', 'bamboo', 'carrot', 'banana', 'bamboo'];
-const screenshots = 'qa/v21-after/screenshots';
+const screenshots = 'qa/v3/screenshots';
 const game = (page: Page) => page.locator('main');
 const card = (page: Page, food: string) => page.locator(`[data-food="${food}"]`);
 async function start(page: Page) {
@@ -175,6 +175,9 @@ test('real touch drag: correct drop, return outside, cancel, wrong drop', async 
   await expect(page.locator('.progress-flowers')).toHaveAttribute('data-count', '1');
   await expect(game(page)).toHaveAttribute('data-round', '1');
   await complete(page, 1);
+  await page.getByRole('button', { name: '마을로' }).tap();
+  await page.getByRole('button', { name: '놀이 시작' }).tap();
+  await expect(page.locator('.progress-flowers')).toHaveAttribute('data-count','0');
 });
 test('tiny finger movement is a tap, duplicate input is locked, feedback skip advances once', async ({ page }) => {
   await start(page); const from = await point(page, 'carrot');

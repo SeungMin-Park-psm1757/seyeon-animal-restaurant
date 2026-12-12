@@ -1,5 +1,7 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { registerSW } from 'virtual:pwa-register';
+import { Village } from '../assets/Village';
+import { Playground, Garden, Pot, readGarden, GARDEN_KEY } from '../components/Outings';
 import { AnimalArt } from '../assets/characters';
 import { FoodArt } from '../assets/foods';
 import { PlayArt } from '../assets/play';
@@ -7,8 +9,8 @@ import { LeafMark, MusicMark, PlayMark, ProgressFlowers, SoundMark } from '../co
 import { PlayEvent } from '../components/PlayEvent';
 import { StickerBook, StickerButton } from '../components/StickerBook';
 import { MOTIONS, nextIdleMotion, type IdleMotion } from '../game/idleMotions';
-import { PLAY_BY_ID, initialPlayState, playReducer } from '../game/playEvents';
-import { ANIMALS, FOOD_NAMES, PHASE_MS, ROUNDS, makeLayouts, type FoodId } from '../game/data';
+import { PLAY_BY_ID, initialPlayState, playReducer, type PlayId } from '../game/playEvents';
+import { ANIMALS, FOOD_NAMES, PHASE_MS, ROUNDS, makeLayouts, type AnimalId, type FoodId } from '../game/data';
 import { initialState, reducer } from '../game/reducer';
 import { useFeedingGesture } from '../game/useFeedingGesture';
 import { readMuted, readMusicMuted, saveMuted, saveMusicMuted, sound, unlockAudio } from '../audio/audioEngine';
@@ -35,11 +37,16 @@ export function App() {
   const music = useRef<HTMLAudioElement>(null);
   const feedbackStarted = useRef(0);
   const lastInteractionAt = useRef(Date.now());
-  const animalId = ROUNDS[state.roundIndex];
+  const [place, setPlace] = useState<'home' | 'meal' | 'games' | 'garden'>('home');
+  const [friend, setFriend] = useState<AnimalId>('rabbit');
+  const [levels, setLevels] = useState(readGarden);
+  const animalId = place === 'games' ? friend : ROUNDS[state.roundIndex];
+  const meal = place === 'meal';
+  const atTable = meal && !albumOpen;
   const animal = ANIMALS[animalId];
-  const hint = state.mistakesInRound >= 2 || state.idleHint;
-  const playing = state.phase !== 'welcome' && state.phase !== 'finished';
-  const locked = !['ready', 'dragging'].includes(state.phase) || play.mode !== 'idle';
+  const hint = meal && (state.mistakesInRound >= 2 || state.idleHint);
+  const playing = (meal && state.phase !== 'finished') || play.mode !== 'idle';
+  const locked = !atTable || !['ready', 'dragging'].includes(state.phase) || play.mode !== 'idle';
 
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
@@ -63,7 +70,7 @@ export function App() {
     return () => clearTimeout(timer);
   }, [play.mode, play.id]);
   useEffect(() => {
-    if (state.phase !== 'ready' || play.mode !== 'idle') return;
+    if (!atTable || state.phase !== 'ready' || play.mode !== 'idle') return;
     let active = true;
     let motionTimer: ReturnType<typeof setTimeout>;
     let restTimer: ReturnType<typeof setTimeout>;
@@ -82,11 +89,11 @@ export function App() {
     }
     schedule();
     return () => { active = false; clearTimeout(motionTimer); clearTimeout(restTimer); };
-  }, [animalId, state.phase, play.mode]);
+  }, [animalId, state.phase, play.mode, atTable]);
   useEffect(() => {
     // Invite after 20 seconds without real input, not 20 seconds after entering ready.
     // A child may be touching a wrong food repeatedly; that is still active play.
-    if (state.phase !== 'ready' || play.mode !== 'idle') return;
+    if (!atTable || state.phase !== 'ready' || play.mode !== 'idle') return;
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
       const remaining = Math.max(1, 20000 - (Date.now() - lastInteractionAt.current));
@@ -100,14 +107,14 @@ export function App() {
     };
     const onVisibility = () => {
       clearTimeout(timer);
-      if (!document.hidden) { lastInteractionAt.current = Date.now(); if (!albumOpen) schedule(); }
+      if (!document.hidden) { lastInteractionAt.current = Date.now(); schedule(); }
     };
     document.addEventListener('visibilitychange', onVisibility);
-    if (!document.hidden && !albumOpen) schedule();
+    if (!document.hidden) schedule();
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); };
-  }, [animalId, state.phase, play.mode, albumOpen]);
+  }, [animalId, state.phase, play.mode, atTable]);
   useEffect(() => {
-    if (state.phase === 'ready' && play.mode !== 'idle') return;
+    if (state.phase === 'ready' && (!atTable || play.mode !== 'idle')) return;
     if (state.phase === 'ready') {
       const timer = setTimeout(() => { if (!document.hidden) dispatch({ type: 'idle' }); }, 8000);
       return () => clearTimeout(timer);
@@ -117,12 +124,12 @@ export function App() {
     const action = state.phase === 'feeding' ? 'chewed' : state.phase === 'celebrating' ? 'next' : 'arrived';
     const timer = setTimeout(() => dispatch({ type: action }), duration);
     return () => clearTimeout(timer);
-  }, [state.phase, state.roundIndex, state.mistakesInRound, play.mode]);
+  }, [state.phase, state.roundIndex, state.mistakesInRound, play.mode, atTable]);
   useEffect(() => {
     if (state.phase === 'feeding') { feedbackStarted.current = performance.now(); sound('success', muted); }
     if (state.phase === 'celebrating') sound('joy', muted);
     if (state.phase === 'finished') sound('finish', muted);
-    if (state.phase === 'ready' && state.mistakesInRound === 0) sound('enter', muted);
+    if (meal && state.phase === 'ready' && state.mistakesInRound === 0) sound('enter', muted);
   }, [state.phase, state.roundIndex]);
 
   function choose(food: FoodId, x: number, y: number) {
@@ -139,11 +146,11 @@ export function App() {
     dispatch({ type: 'choose', food });
     return food === animal.food;
   }
-  const gesture = useFeedingGesture({ phase: play.mode === 'idle' ? state.phase : 'celebrating', zone, choose,
+  const gesture = useFeedingGesture({ phase: atTable && play.mode === 'idle' ? state.phase : 'celebrating', zone, choose,
     dragging: () => dispatch({ type: 'drag' }), cancel: () => dispatch({ type: 'cancel' }), unlock: unlockAudio });
 
   function openPlay() {
-    if (state.phase !== 'ready' || play.mode !== 'idle') return;
+    if (!atTable || state.phase !== 'ready' || play.mode !== 'idle') return;
     lastInteractionAt.current = Date.now();
     dispatch({ type: 'activity' });
     unlockAudio();
@@ -166,14 +173,39 @@ export function App() {
   }
   function openAlbum() {
     lastInteractionAt.current = Date.now();
+    setIdleMotion(null);
     setAlbumOpen(true);
   }
-  function start(restart = false, continuePlay = false) {
-    unlockAudio();
-    if (!muted && !musicMuted) void music.current?.play().catch(() => {});
+  function visit(next: typeof place) {
+    if (play.mode !== 'idle') return;
+    lastInteractionAt.current = Date.now();
+    setIdleMotion(null);
+    if (state.phase === 'finished') restart(true);
+    else dispatch({ type: 'activity' });
+    if (next === 'home' && meal) setFriend(animalId);
+    if (state.phase === 'welcome' && next !== 'home') {
+      unlockAudio();
+      if (!muted && !musicMuted) void music.current?.play().catch(() => {});
+      dispatch({ type: 'start' });
+    }
+    setPlace(next);
+    sound('tap', muted);
+  }
+  function pick(id: PlayId) {
+    if (place !== 'games') return;
+    playDispatch({ type: 'pick', id, animal: friend });
+    sound('tap', muted);
+  }
+  function saveGarden(next: number[]) {
+    setLevels(next);
+    try { localStorage.setItem(GARDEN_KEY, JSON.stringify(next)); } catch { /* Keep the garden in memory. */ }
+  }
+  function restart(continuePlay = false) {
+    lastInteractionAt.current = Date.now();
+    setPlace('meal');
     setFlight(null); setLayouts(makeLayouts()); setIdleMotion(null);
     if (!continuePlay) { playDispatch({ type: 'reset' }); previousMotion.current = null; }
-    dispatch({ type: restart ? 'restart' : 'start' });
+    dispatch({ type: 'restart' });
   }
   function toggleSound() {
     lastInteractionAt.current = Date.now();
@@ -199,62 +231,79 @@ export function App() {
   const mood = state.phase === 'feeding' ? 'chewing' : state.phase === 'celebrating' ? 'delighted' : hint ? 'curious' : 'idle';
   const playMotion = play.mode !== 'idle' ? play.id : null;
 
-  return <main className={`restaurant screen-${state.phase}`} data-phase={state.phase} data-round={state.roundIndex} onPointerDown={() => { lastInteractionAt.current = Date.now(); skipFeedback(); }} onKeyDown={() => { lastInteractionAt.current = Date.now(); }}>
+  return <main className={`restaurant screen-${state.phase}`} data-place={place} data-phase={state.phase} data-round={state.roundIndex} onPointerDown={() => { lastInteractionAt.current = Date.now(); skipFeedback(); }} onKeyDown={() => { lastInteractionAt.current = Date.now(); }}>
+    <Village/>
     <header className="topbar">
-      <div className="brand"><LeafMark /><div><span>세연이의</span><strong>냠냠 동물식당</strong></div></div>
+      <div className="brand">{place === 'home' ? <><LeafMark/><strong>세연이의 마을</strong></> :
+        <button type="button" className="go-home" aria-label="마을로" disabled={play.mode !== 'idle' || !['ready','finished'].includes(state.phase)} onClick={() => visit('home')}>
+          <svg viewBox="0 0 48 48" aria-hidden="true" stroke="#854f39" strokeWidth="3" strokeLinejoin="round"><path d="M8 22h32v20H8Z" fill="#ffdb7c"/><path d="M2 22 24 3l22 19H2" fill="#ff7862"/><path d="M18 42V30h12v12" fill="#fffada"/></svg>
+          마을
+        </button>}</div>
       <div className="sound-controls" role="group" aria-label="소리 설정">
         <StickerButton count={stickers.ids.length} onClick={openAlbum} />
         <button className="sound-button" aria-label={muted ? '효과음과 배경음악 켜기' : '효과음과 배경음악 끄기'} aria-pressed={muted} title="효과음과 배경음악" onPointerDown={event => event.stopPropagation()} onClick={toggleSound}><SoundMark muted={muted} /></button>
         <button className="sound-button music-button" aria-label={musicMuted ? '배경음악 켜기' : '배경음악 끄기'} aria-pressed={musicMuted} title="배경음악만" onPointerDown={event => event.stopPropagation()} onClick={toggleMusic}><MusicMark muted={musicMuted} /></button>
       </div>
     </header>
-    <div className="awning" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></div>
 
-    {state.phase === 'welcome' && <section className="welcome">
-      <div className="welcome-copy"><span className="eyebrow">작은 숲속 식당에 오신 걸 환영해요</span><h1>친구들아,<br />밥 먹자!</h1><div className="tiny-flourish" aria-hidden="true">✦ <span>냠냠, 맛있는 마음</span> ✦</div></div>
-      <div className="welcome-art"><div className="welcome-halo" /><span className="float-food left"><FoodArt id="carrot" /></span><AnimalArt id="rabbit" /><span className="float-food right"><FoodArt id="banana" /></span></div>
-      <div className="welcome-action"><button className="primary-button" aria-label="놀이 시작" onClick={() => start()}><PlayMark /></button><p>톡! 누르면 문이 열려요</p></div>
-      <div className="welcome-bottom"><span className="mini-leaf"><LeafMark /></span><span>{offlineReady ? '인터넷 없이도 놀 수 있어요' : '오늘도 다정한 한 끼'}</span></div>
+    {place === 'home' && <section className="welcome">
+      <div className="welcome-copy">
+        <h1><span>냠냠</span><br/>동물마을</h1>
+      </div>
+      <div className="welcome-art">
+        <AnimalArt id="monkey" mood="delighted"/><AnimalArt id="panda"/><AnimalArt id="rabbit"/>
+      </div>
+      <div className="welcome-action">
+        <button className="primary-button" aria-label="놀이 시작" onClick={() => visit('meal')}>
+          <PlayMark/>{state.progressFlowers ? '이어서 밥 주기' : '밥 주기'}
+        </button>
+        <div className="destinations">
+          <button onClick={() => visit('games')}><PlayArt id="balloons"/>놀이터</button>
+          <button onClick={() => visit('garden')}><Pot level={3} index={0}/>꽃밭</button>
+        </div>
+      </div>
+      {offlineReady && <span className="sr-only" role="status">인터넷 없이도 놀 수 있어요</span>}
     </section>}
-
+    {place === 'games' && play.mode === 'idle' && <Playground friend={friend} select={id => { setFriend(id); sound('enter', muted); }} launch={pick}/>}
+    {place === 'garden' && <Garden levels={levels} change={saveGarden} muted={muted}/>}
     {playing && <section className={`play-screen ${play.mode !== 'idle' ? 'has-event' : ''}`}>
       <div className={`order-area ${state.idleHint ? 'idle-hint' : ''}`}>
-        <div className="friend-caption"><span className="friend-dot" style={{ background: animal.color }} /><span>{animal.species}</span><span>{animal.name}</span></div>
-        <div className={`order-bubble ${state.mistakesInRound > 0 ? 'nudge' : ''}`} key={`${state.roundIndex}-${state.mistakesInRound}`} aria-label={`${animal.name}는 ${FOOD_NAMES[animal.food]}을 먹고 싶어요`}><FoodArt id={animal.food} /><span>{state.phase === 'celebrating' ? '고마워!' : '냠냠 주세요'}</span></div>
-        <button type="button" className={`play-launch ${state.roundIndex > 0 ? 'suggest' : ''}`} aria-label="동물과 놀기" onClick={openPlay} disabled={state.phase !== 'ready' || play.mode !== 'idle'}>
+        <div className="friend-caption"><span>{animal.species}</span><span>{animal.name}</span></div>
+        <div className={`order-bubble ${state.mistakesInRound > 0 ? 'nudge' : ''}`} key={`${state.roundIndex}-${state.mistakesInRound}`} aria-label={`${animal.name}는 ${FOOD_NAMES[animal.food]}을 먹고 싶어요`}><FoodArt id={animal.food} /><span>{state.phase === 'celebrating' ? '고마워!' : FOOD_NAMES[animal.food] + ' 주세요'}</span></div>
+        {meal && <button type="button" className={`play-launch ${state.roundIndex > 0 ? 'suggest' : ''}`} aria-label="동물과 놀기" onClick={openPlay} disabled={state.phase !== 'ready' || play.mode !== 'idle'}>
           <span className="play-launch-icon" aria-hidden="true"><PlayArt id="bubbles" /></span><strong>놀자!</strong>
-        </button>
+        </button>}
       </div>
       <div className={`stage ${state.phase === 'transitioning' ? 'entering' : ''}`}>
-        <div className="scene-leaves left" aria-hidden="true"><LeafMark /></div><div className="scene-leaves right" aria-hidden="true"><LeafMark /></div>
+
         <div className={`animal-zone ${state.phase === 'dragging' ? 'drop-active' : ''}`} data-testid="drop-zone" ref={zone} aria-label={`${animal.name}에게 밥 주는 곳`}>
           <AnimalArt key={`${animalId}-${play.id}-${play.steps}-${idleMotion ?? ''}`} id={animalId} mood={play.mode === 'idle' ? mood : play.id === 'bedtime' && play.steps === 1 ? 'sleepy' : play.id === 'wash' && play.mode === 'reward' ? 'delighted' : 'idle'} motion={state.phase === 'ready' && play.mode === 'idle' && idleMotion && MOTIONS[animalId].includes(idleMotion) ? idleMotion : null} play={playMotion} playStep={play.steps} onFaceWash={tapPlay} />
           {state.phase === 'celebrating' && <div className="joy-sparkles" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span></div>}
         </div>
-        {state.phase === 'ready' && <PlayEvent state={play} onTap={tapPlay} onClose={() => playDispatch({ type: 'close' })} onAlbum={openAlbum} gift={lastGift} />}
-        <div className="ground" aria-hidden="true" />
+        {state.phase === 'ready' && <PlayEvent state={play} onTap={tapPlay} onClose={() => playDispatch({ type: 'close' })} onAlbum={openAlbum} returnToMenu={!meal} gift={lastGift} />}
+
       </div>
-      <ProgressFlowers count={state.progressFlowers} />
-      <div className="food-tray">
-        <div className="tray-caption">{state.phase === 'celebrating' ? '맛있게 먹었어요' : '톡! 또는 쏘옥 가져다 주세요'}</div>
+      {meal && <ProgressFlowers count={state.progressFlowers} />}
+      {meal ? <div className="food-tray">
+        <div className="tray-caption">{state.phase === 'celebrating' ? '맛있게 먹었어요' : play.mode === 'idle' ? '먹고 싶은 걸 골라 줘!' : '같이 놀자!'}</div>
         <div className="food-cards">
           {layouts[state.roundIndex].map(food => <button key={food} data-food={food} className={`food-card ${hint && food === animal.food ? 'hint' : ''} ${gesture.ghost?.food === food && !gesture.ghost.returning ? 'lifted' : ''}`} aria-label={`${FOOD_NAMES[food]} 주기`} disabled={locked} {...gesture.handlers(food)}>
             <FoodArt id={food} /><span>{FOOD_NAMES[food]}</span>
           </button>)}
         </div>
-      </div>
-      <p className="sr-only" role="status">{state.phase === 'celebrating' ? `${animal.name}가 맛있게 먹었어요. 꽃 ${state.progressFlowers}송이!` : hint ? `${FOOD_NAMES[animal.food]}을 주세요` : `${animal.name}에게 밥을 주세요`}</p>
+      </div> : <button className="back-games" onClick={() => playDispatch({ type: 'close' })}>다른 놀이 고르기</button>}
+      {meal && <p className="sr-only" role="status">{state.phase === 'celebrating' ? `${animal.name}가 맛있게 먹었어요. 꽃 ${state.progressFlowers}송이!` : hint ? `${FOOD_NAMES[animal.food]}을 주세요` : `${animal.name}에게 밥을 주세요`}</p>}
     </section>}
 
     {state.phase === 'finished' && <section className="finished">
-      <div className="finish-copy"><span className="eyebrow">다정한 마음이 활짝</span><h1>모두 배불러요!</h1><p>세연아, 고마워!</p></div>
+      <div className="finish-copy"><span className="eyebrow">꽃 여섯 송이가 활짝!</span><h1>모두 배불러요!</h1><p>세연아, 고마워!</p></div>
       <div className="confetti" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
       <div className="friends-together">{(['rabbit', 'monkey', 'panda'] as const).map(id => <div key={id}><AnimalArt id={id} mood="delighted" /><span>{ANIMALS[id].name}</span></div>)}</div>
       <ProgressFlowers count={6} />
       <div className="finish-action"><div className="finish-buttons">
-        <button className="primary-button continue-play" aria-label="계속 놀기" onClick={() => start(true, true)}><PlayMark /></button>
-        <button className="primary-button" aria-label="다시 놀기" onClick={() => start(true)}><PlayMark restart /></button>
-      </div><p>또 놀아요! ♡</p></div>
+        <button className="primary-button continue-play" aria-label="계속 놀기" onClick={() => restart(true)}><PlayMark />계속 놀기</button>
+        <button className="primary-button" aria-label="다시 놀기" onClick={() => restart()}><PlayMark restart />다시 놀기</button>
+      </div><p>또 놀아요!</p></div>
     </section>}
 
     {gesture.ghost && <div className={`drag-ghost ${gesture.ghost.returning ? 'returning' : ''}`} style={{ left: gesture.ghost.x, top: gesture.ghost.y - 42 }} aria-hidden="true"><FoodArt id={gesture.ghost.food} /></div>}

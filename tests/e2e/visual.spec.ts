@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const stage = 'v21-after';
+const stage = 'v3';
 const activities = [
   ['bubbles', 0, 0], ['pet', .13, 0], ['hop', .26, 0],
   ['clap', .26, 1], ['roll', .26, 2], ['peek', .39, 0],
@@ -28,7 +28,7 @@ for (const [width, height] of [[320, 568], [360, 800], [390, 844], [412, 915], [
       const event = page.locator('[data-play-event]');
       await expect(event).toHaveAttribute('data-play-event', id);
       await page.screenshot({ path: `qa/${stage}/${width}-${id}.png` });
-      if (stage === 'v21-after') {
+      {
         const issues = await page.evaluate(() => {
           const errors: string[] = [];
           const elements = [...document.querySelectorAll<HTMLElement>('.mini-caption, .mini-close, .mini-target, .mini-bubble, .mini-balloon, .play-launch, .friend-caption, .order-bubble')];

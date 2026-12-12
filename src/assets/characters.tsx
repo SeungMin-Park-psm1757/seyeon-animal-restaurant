@@ -1,3 +1,6 @@
+import { useId } from 'react';
+import { Quilt } from './play';
+import { Blossom } from './Village';
 import type { AnimalId } from '../game/data';
 import type { IdleMotion } from '../game/idleMotions';
 import type { PlayId } from '../game/playEvents';
@@ -12,59 +15,86 @@ export function AnimalArt({ id, mood = 'idle', motion, play, playStep = 0, onFac
 }) {
   const rabbit = id === 'rabbit';
   const monkey = id === 'monkey';
-  const fur = rabbit ? '#fffdf7' : monkey ? '#c99673' : '#fffdf7';
-  return <svg className={`animal-art animal-${id} mood-${mood}${motion ? ` motion-${motion}` : ''}${play ? ` play-${play}` : ''}`} data-animal={id} data-play-step={playStep} viewBox="0 0 512 512" aria-hidden="true" fill="none" stroke="#755c63" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
-    <ellipse className="animal-shadow" cx="256" cy="467" rx="115" ry="15" fill="#755c63" opacity=".12" stroke="none" />
+  const uid = useId();
+  const panda = id === 'panda';
+  const ink = monkey ? '#793f34' : '#704137';
+  const coat = monkey ? '#b36a3d' : '#ffe1c9';
+  const fur = `url(#${uid}fur)`;
+  const paw = panda ? '#44394b' : fur;
+  const trim = rabbit ? '#169d89' : monkey ? '#9762ce' : '#ef8f2e';
+  const happy = mood === 'delighted' || play === 'pet';
+  return <svg className={`animal-art animal-${id} mood-${mood}${motion ? ` motion-${motion}` : ''}${play ? ` play-${play}` : ''}`} data-animal={id} data-play-step={playStep} viewBox="0 0 512 512" aria-hidden="true" fill="none" stroke={ink} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
+    <defs>
+      <radialGradient id={uid+'fur'} cx=".42" cy=".32" r=".7"><stop stopColor={monkey ? '#ffc279' : '#fff'}/><stop offset=".74" stopColor={monkey ? '#ed9554' : '#fff9eb'}/><stop offset="1" stopColor={coat}/></radialGradient>
+      <radialGradient id={uid+'blush'}><stop stopColor="#ff7679"/><stop offset="1" stopColor="#ff9191" stopOpacity="0"/></radialGradient>
+      <linearGradient id={uid+'bib'} x2=".25" y2="1"><stop stopColor={rabbit?'#a0ffe1':monkey?'#e0c6ff':'#fff898'}/><stop offset="1" stopColor={trim}/></linearGradient>
+    </defs>
+    <ellipse className="animal-shadow" cx="256" cy="464" rx="139" ry="18" fill="#4c7436" opacity=".22" stroke="none" />
     <g className="animal-body">
-      {monkey && <path className="tail" d="M338 389c106 17 118-69 79-83-25-9-45 18-23 32" stroke="#a6755b" strokeWidth="24" />}
-      <ellipse className="belly" cx="256" cy="376" rx={monkey ? 85 : 99} ry="89" fill={fur} />
-      {id === 'panda' && <path d="M164 346c37 28 148 28 184 0l-5 37c-52 27-125 27-179-2Z" fill="#595963" stroke="none" />}
-      <ellipse cx="197" cy="448" rx="40" ry="22" fill={id === 'panda' ? '#595963' : fur} />
-      <ellipse cx="315" cy="448" rx="40" ry="22" fill={id === 'panda' ? '#595963' : fur} />
-      <path className="apron" d="M208 311c15 18 80 18 96 0l25 106c-47 23-96 23-145 0Z" fill={rabbit ? '#bedfd0' : monkey ? '#e4d5f3' : '#ffe6a1'} />
-      <path d="M232 381h48v28c-15 10-32 10-48 0Z" fill="#fff8ee" strokeWidth="4" />
-      <path d="m248 392 8 8 8-8" stroke="#d8979c" strokeWidth="5" />
-      <g className="hand hand-left"><ellipse cx="170" cy="360" rx="24" ry="40" transform="rotate(25 170 360)" fill={id === 'panda' ? '#595963' : fur} /></g>
-      <g className="hand hand-right"><ellipse cx="342" cy="360" rx="24" ry="40" transform="rotate(-25 342 360)" fill={id === 'panda' ? '#595963' : fur} /></g>
+      {monkey && <g className="tail"><path d="M338 412c122 24 144-96 86-94-30 1-27 33-15 35" strokeWidth="38"/><path d="M338 412c122 24 144-96 86-94-30 1-27 33-15 35" stroke="#e6955a" strokeWidth="26"/></g>}
+      <ellipse className="belly" cx="256" cy="373" rx="111" ry="94" fill={paw} />
+      <path className="apron" d="M181 317H331Q367 363 351 435Q258 481 161 435Q145 363 181 317" fill={`url(#${uid}bib)`} />
+      <path d="M174 421Q256 461 338 421" stroke="white" strokeWidth="4" strokeDasharray="7 10"/>
+      <path d="M219 376h74v25c-3 36-72 36-74 0Z" fill="#fff9df" strokeWidth="4"/>
+      <path d="M256 417C210 391 249 382 256 396C263 382 302 391 256 417" fill="#ff716d" stroke="none"/>
+      {[-1,1].map(side=><g key={side} transform={`translate(${256+side*85} 440) rotate(${side*16})`}>
+        <ellipse rx="48" ry="32" fill={paw}/>
+        <ellipse rx="20" ry="13" cy="6" stroke="none" fill="#ffaaa1"/>
+        <path d="M-14-11v2m14-6v2m14 2v2" stroke="#ffaaa1" strokeWidth="8"/>
+      </g>)}
+      {[-1,1].map(side => <g key={side} className={side===-1?'hand hand-left':'hand hand-right'}>
+        <g transform={`translate(${256+side*104} 356) rotate(${-side*32})`}>
+          <ellipse rx="34" ry="50" fill={paw}/><path d="M-12 36v8m19-8v9" strokeWidth="4" opacity=".6"/>
+        </g>
+      </g>)}
       <g className="animal-head">
         {rabbit ? <>
-          <g className="ear ear-left"><path d="M195 170C135 84 156 19 178 25c27 8 38 75 49 137" fill={fur} /><path d="M193 138c-23-52-23-78-14-80 10 12 19 47 24 74" fill="#f7c4cf" stroke="none" /></g>
-          <g className="ear ear-right"><path d="M285 160c7-67 18-129 46-135 23-5 36 67-12 145" fill={fur} /><path d="M304 132c5-34 14-65 23-74 9 6 4 39-13 78" fill="#f7c4cf" stroke="none" /></g>
-          <path d="M153 218c-1-75 58-91 102-86 49-8 112 15 106 90 25 56-11 115-106 115-96 0-130-58-102-119Z" fill={fur} />
-          <path d="m233 143 13-16 8 12 14-12 7 16" fill={fur} />
+          {[-1,1].map(i=><g key={i} className={i===-1?'ear ear-left':'ear ear-right'}><g transform={i===1?'translate(512) scale(-1 1)':''}>
+            <path d="M147 179C88 76 119 3 159 20Q213 36 217 154" fill={fur}/>
+            <path d="M160 154C129 102 125 42 150 51Q182 62 189 145" fill="#ff9da9" stroke="none"/>
+            <path d="M139 87q-6-31 6-32" stroke="#ffcede" strokeWidth="8"/>
+          </g></g>)}
+          <path d="M105 219C104 149 166 107 256 111C346 107 408 149 407 219C458 317 351 347 256 347S54 317 105 219Z" fill={fur}/>
+          <path d="M224 123Q228 100 248 96L246 111Q263 94 279 105L283 120" fill="#fffdf5"/>
+          <g transform="translate(355 134) rotate(18)" stroke="none"><path d="M0 0Q21-51 41-41Q36-7 0 0M0 0Q36-24 56-4Q30 16 0 0" fill="#49b477"/><g transform="scale(2.05)"><Blossom color="#ff8298"/></g></g>
         </> : monkey ? <>
-          <circle cx="144" cy="219" r="44" fill={fur} /><circle cx="368" cy="219" r="44" fill={fur} />
-          <circle cx="144" cy="219" r="26" fill="#eab99c" stroke="none" /><circle cx="368" cy="219" r="26" fill="#eab99c" stroke="none" />
-          <path d="M147 206c0-74 47-107 109-107s109 35 109 107c17 76-28 130-109 130s-126-54-109-130Z" fill={fur} />
-          <path d="M177 239c-22-61 17-86 43-72 22 12 50 12 72 0 30-14 64 16 43 72 29 47-16 79-79 79-62 0-107-32-79-79Z" fill="#f7d9b9" stroke="none" />
-          <path d="M226 115c-8-17 7-35 23-25-4-22 22-29 33-12" fill={fur} />
+          {[108,404].map(x=><g key={x}><circle cx={x} cy="223" r="57" fill={fur}/><circle cx={x} cy="223" r="34" fill="#ffb09a" stroke="#ba6346" strokeWidth="5"/></g>)}
+          <path d="M102 211C97 125 155 61 256 66C357 61 415 125 410 211C429 298 360 348 256 348S83 298 102 211" fill={fur}/>
+          <path d="M137 226C104 130 201 105 256 157C311 105 408 130 375 226C440 312 321 337 256 337S72 312 137 226" fill="#ffdfac" stroke="#db8047" strokeWidth="4"/>
+          <path d="M205 82C189 55 222 28 233 57C225 20 282 16 287 53Q309 45 320 77" fill={fur}/>
+          <path d="M247 52q7-13 22-5" stroke="#ffdb8f" strokeWidth="8"/>
         </> : <>
-          <circle cx="174" cy="141" r="38" fill="#595963" /><circle cx="338" cy="141" r="38" fill="#595963" />
-          <path d="M149 223c0-80 51-106 107-106s107 26 107 106c20 73-23 115-107 115s-128-42-107-115Z" fill={fur} />
-          <ellipse cx="211" cy="233" rx="30" ry="38" transform="rotate(25 211 233)" fill="#595963" stroke="none" />
-          <ellipse cx="301" cy="233" rx="30" ry="38" transform="rotate(-25 301 233)" fill="#595963" stroke="none" />
+          {[139,373].map(x=><g key={x}><circle cx={x} cy="127" r="57" fill="#403749"/><circle cx={x} cy="127" r="35" fill="#766171" stroke="none"/></g>)}
+          <path d="M93 213C98 126 166 83 256 87C346 83 414 126 419 213C453 314 352 350 256 350S59 314 93 213" fill={fur}/>
+          {[193,319].map(x=><ellipse key={x} cx={x} cy="227" rx="43" ry="55" transform={`rotate(${x<256?32:-32} ${x} 227)`} fill="#483b47" stroke="none"/>)}
+          <path d="M256 92Q235 49 192 51Q207 93 256 92M256 92Q263 36 321 33Q317 83 256 92" fill="#84cd57" stroke="#558844" strokeWidth="5"/>
         </>}
-        <g className="cheek cheek-left"><ellipse cx="184" cy="269" rx="20" ry="13" fill="#f4b9bf" stroke="none" opacity=".8" /></g>
-        <g className="cheek cheek-right"><ellipse cx="328" cy="269" rx="20" ry="13" fill="#f4b9bf" stroke="none" opacity=".8" /></g>
+        {[154,358].map(x => <g className={x===154?'cheek cheek-left':'cheek cheek-right'} key={x} transform={`translate(${x} 270)`}>
+          <g><ellipse rx="42" ry="27" fill={`url(#${uid}blush)`} stroke="none"/><path d="M-10 0l3-5m9 5 3-5" stroke="#fff3cd" strokeWidth="4"/></g>
+        </g>)}
         <g className="eyes">
-          <ellipse cx="219" cy="232" rx="7" ry="10" fill={id === 'panda' ? '#fffdf7' : '#755c63'} stroke="none" />
-          <ellipse cx="293" cy="232" rx="7" ry="10" fill={id === 'panda' ? '#fffdf7' : '#755c63'} stroke="none" />
+          {[196,316].map(x => <g key={x} transform={`translate(${x} 231)`}>
+            {happy || mood==='sleepy' || (play==='bedtime' && playStep===0) ? <path d={happy?'M-20 3Q0-25 20 3':'M-18 0Q0 17 18 0'} stroke={panda?'white':'#492b28'} strokeWidth="9"/> :
+              <g stroke="none"><ellipse rx="19" ry="24" fill="#372329" stroke={panda?'#fff4db':'#613728'} strokeWidth={panda?4:2}/>
+                <ellipse cy="13" rx="12" ry="7" fill="#9b5734"/><circle cx="-6" cy="-9" r="7.5" fill="#fff"/><circle cx="7" cy="7" r="3.8" fill="#fff"/></g>}
+          </g>)}
         </g>
-        <path className="nose" d="M248 253q8-6 16 0l-8 7Z" fill="#d38d9d" strokeWidth="3" />
-        <g className="mouth"><path d="M241 277q15 20 30 0" strokeWidth="5" /><ellipse className="chew-mouth" cx="256" cy="283" rx="12" ry="9" fill="#bc7c89" strokeWidth="3" /></g>
+        <path className="nose" d="M245 251q11-8 22 0q-1 10-11 11q-10-1-11-11" fill={rabbit?'#ff8791':'#422b29'} strokeWidth="3"/>
+        <g className="mouth"><path d={happy?'M231 275Q256 284 281 275C275 313 237 313 231 275Z':'M231 275Q244 293 256 276Q268 293 281 275'} fill={happy?'#ff8083':'none'} strokeWidth="6"/><ellipse className="chew-mouth" cx="256" cy="283" rx="15" ry="12" fill="#bc5963" strokeWidth="4" /></g>
         <circle data-mouth="true" cx="256" cy="281" r="1" stroke="none" />
         {play === 'wash' && playStep < 2 && <>
-          {playStep < 1 && <path className="food-stain stain-left" d="m169 276 10-7 10 6-5 11-12-1Z" fill="#d99855" stroke="#ba7c4c" strokeWidth="2" />}
-          <path className="food-stain stain-right" d="m320 271 11-4 8 9-8 9-11-4Z" fill="#db9a58" stroke="#ba7c4c" strokeWidth="2" />
-          <path className="face-wash-hit-area" d="M151 208c-7-56 37-89 105-89s112 33 105 89v73c-8 42-46 61-105 61s-97-19-105-61Z" fill="transparent" stroke="none" pointerEvents="all" onPointerDown={event => { event.stopPropagation(); onFaceWash?.(); }} />
+          {playStep < 1 && <path className="food-stain stain-left" d="M137 269q7-22 20-6q27 5 6 20q-27 11-26-14" fill="#d99855" stroke="#ba7c4c" strokeWidth="2" />}
+          <path className="food-stain stain-right" d="M341 269q3-19 18-9q26 13 5 24q-28 5-23-15" fill="#db9a58" stroke="#ba7c4c" strokeWidth="2" />
+          <path className="face-wash-hit-area" d="M100 220Q100 120 256 120T412 220V300Q256 395 100 300Z" fill="transparent" stroke="none" pointerEvents="all" onPointerDown={event => { event.stopPropagation(); onFaceWash?.(); }} />
         </>}
       </g>
-      <path d="m226 318 30 18 30-18" fill={rabbit ? '#91bea9' : monkey ? '#b7a4cd' : '#edc973'} strokeWidth="4" />
+      <g transform="translate(256 351)" strokeWidth="4">
+        <path d="M0 0Q-73-46-49 16Q-43 32 0 6Q43 32 49 16Q73-46 0 0" fill={rabbit?'#ff7d80':monkey?'#ffc134':'#8cd963'}/>
+        <circle r="12" fill="#fff1b0"/>
+      </g>
     </g>
     {play === 'bedtime' && playStep === 1 && <g className={`animal-blanket blanket-${id}`}>
-      <path d="M130 360c28-33 61-25 84-14 27-29 57-24 83-9 25-22 49-17 70 5 25-17 52-8 74 12v87H130Z" fill="#d6ece3" stroke="#83aaa2" strokeWidth="6" strokeLinejoin="round" />
-      <path d="M145 389c27-19 47-17 70-6m20-18c21-13 41-11 59 3m17 10c20-13 42-11 65 5m-103 64v-49m-53 49v-48m106 48v-48m52 48v-42" fill="none" stroke="#a8cec3" strokeWidth="4" strokeLinecap="round" />
-      <path d="m252 410 7 7 7-7" fill="none" stroke="#d28fa1" strokeWidth="4" strokeLinecap="round" />
+      <g transform="translate(96 337)"><Quilt/></g>
     </g>}
     {id === 'panda' && <g className="panda-hearts" fill="#e9a2b4" stroke="none"><path d="M115 168c-26-30-55 7 0 37 55-30 26-67 0-37Z" /><path d="M395 208c-23-27-48 6 0 32 48-26 23-59 0-32Z" /></g>}
   </svg>;

@@ -134,7 +134,7 @@ test('gift gives a saved sticker, handles duplicates and works without storage',
   await page.getByRole('button', { name: '앨범 보기' }).tap();
   await expect(page.getByRole('dialog', { name: '스티커 앨범' })).toBeVisible();
   await expect(page.locator('.sticker-card.collected')).toHaveCount(1);
-  await page.screenshot({ path: 'qa/v21-after/320-sticker-album.png' });
+  await page.screenshot({ path: 'qa/v3/320-sticker-album.png' });
   expect(await page.locator('.sticker-book-panel').evaluate(panel => panel.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
   await page.getByRole('button', { name: '앨범 닫기' }).tap();
   await page.reload();

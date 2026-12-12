@@ -18,6 +18,14 @@ describe('animal village event engine', () => {
       }
     }
   });
+  it('checks direct choices and protects an active game from replacement', () => {
+    expect(playReducer(initialPlayState, {type:'pick', animal:'panda', id:'hop'})).toBe(initialPlayState);
+    const game = playReducer(initialPlayState, {type:'pick', animal:'panda', id:'roll'});
+    expect(game.id).toBe('roll');
+    expect(playReducer(game, {type:'pick', animal:'rabbit', id:'pet'})).toBe(game);
+    const result = playReducer(playReducer(game,{type:'tap'}),{type:'tap'});
+    expect(result).toMatchObject({mode:'reward', history:['roll']});
+  });
   it('avoids the last two games and promotes unseen content', () => {
     expect(selectPlay('rabbit', ['bubbles', 'pet'], 0)).toBe('hop');
     expect(selectPlay('rabbit', ['bubbles', 'pet', 'hop'], .21)).toBe('wash');
