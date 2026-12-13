@@ -4,7 +4,7 @@ import { Blossom, Butterfly } from '../assets/Village';
 import { PlayArt } from '../assets/play';
 import { ANIMALS, type AnimalId } from '../game/data';
 import { PLAY_EVENTS, type PlayId } from '../game/playEvents';
-import { sound } from '../audio/audioEngine';
+import { sound, stopVoice } from '../audio/audioEngine';
 
 const labels: Record<PlayId, string> = {
   bubbles: '비눗방울', pet: '쓰담쓰담', hop: '폴짝폴짝', clap: '짝짝짝', roll: '데굴데굴',
@@ -67,6 +67,7 @@ export function Garden({ levels, change, muted }: { levels: number[]; change: (n
   function grow(i: number) {
     setLast(prev => ({ index: i, beat: (prev?.beat ?? 0) + 1 }));
     if (levels[i] === 3) {
+      stopVoice();
       sound((['do','mi','sol'] as const)[i], muted);
       return;
     }

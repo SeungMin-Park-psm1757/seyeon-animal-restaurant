@@ -13,7 +13,7 @@ import { PLAY_BY_ID, initialPlayState, playReducer, type PlayId } from '../game/
 import { ANIMALS, FOOD_NAMES, PHASE_MS, ROUNDS, makeLayouts, type AnimalId, type FoodId } from '../game/data';
 import { initialState, reducer } from '../game/reducer';
 import { useFeedingGesture } from '../game/useFeedingGesture';
-import { readMuted, readMusicMuted, saveMuted, saveMusicMuted, sound, unlockAudio } from '../audio/audioEngine';
+import { readMuted, readMusicMuted, saveMuted, saveMusicMuted, sound, speak, stopVoice, unlockAudio } from '../audio/audioEngine';
 import { giveSticker, readStickerBook, type StickerGift } from '../game/stickers';
 
 type Flight = { food: FoodId; fromX: number; fromY: number; toX: number; toY: number };
@@ -35,6 +35,8 @@ export function App() {
   const updateWorker = useRef<((reload?: boolean) => Promise<void>) | undefined>(undefined);
   const zone = useRef<HTMLDivElement>(null);
   const music = useRef<HTMLAudioElement>(null);
+  const heard = useRef(new Set<string>());
+  const order = useRef({ round: -1, hinted: false });
   const feedbackStarted = useRef(0);
   const lastInteractionAt = useRef(Date.now());
   const [place, setPlace] = useState<'home' | 'meal' | 'games' | 'garden'>('home');
@@ -47,6 +49,63 @@ export function App() {
   const hint = meal && (state.mistakesInRound >= 2 || state.idleHint);
   const playing = (meal && state.phase !== 'finished') || play.mode !== 'idle';
   const locked = !atTable || !['ready', 'dragging'].includes(state.phase) || play.mode !== 'idle';
+
+  useEffect(() => {
+    function silence() { if (document.hidden) stopVoice(); }
+    document.addEventListener('visibilitychange', silence);
+    return () => { document.removeEventListener('visibilitychange', silence); stopVoice(); };
+  }, []);
+
+  useEffect(() => {
+    if (!atTable || play.mode !== 'idle' || muted) return;
+    const round = state.roundIndex;
+    if (state.phase === 'ready' && order.current.round !== round) {
+      order.current = { round, hinted: false };
+      void speak(`meal-${animalId}${round >= 3 ? '-again' : ''}`, muted);
+    } else if (state.phase === 'ready' && hint && !order.current.hinted) {
+      order.current.hinted = true;
+      void speak(`hint-${animal.food}`, muted);
+    } else if (state.phase === 'feeding') {
+      if (round < 3) void speak(`yum-${animalId}`, muted);
+      else stopVoice();
+    } else if (state.phase === 'transitioning') stopVoice();
+  }, [atTable, state.phase, state.roundIndex, hint, play.mode, muted, animalId, animal.food]);
+
+  useEffect(() => {
+    if (!albumOpen || muted) return;
+    void speak(stickers.ids.length ? 'album-open' : 'album-empty', muted);
+    return stopVoice;
+  }, [albumOpen, muted, stickers.ids.length]);
+
+  useEffect(() => {
+    if (muted || albumOpen) return;
+    const id = play.id;
+    if (!id) return;
+    if (play.mode === 'reward') {
+      if (id === 'gift' && lastGift) void speak(lastGift.isNew ? 'sticker-new' : 'sticker-again', muted);
+      else if (id === 'peek') void speak('peek-found', muted);
+      else stopVoice();
+      return;
+    }
+    const cue = play.steps === 0 ? `play-${id}` : id === 'bedtime' ? 'bedtime-wake' : id === 'gift' ? 'gift-open' : null;
+    if (!cue) return;
+    if (!play.steps && !heard.current.has(cue)) {
+      heard.current.add(cue);
+      void speak(cue, muted);
+      return;
+    }
+    stopVoice();
+    if (document.hidden) return;
+    const timer = setTimeout(() => void speak(cue, muted), 1500);
+    function onHide() { if (document.hidden) clearTimeout(timer); }
+    document.addEventListener('visibilitychange', onHide);
+    return () => { document.removeEventListener('visibilitychange', onHide); clearTimeout(timer); };
+  }, [play.id, play.mode, play.steps, muted, albumOpen, lastGift]);
+
+  useEffect(() => {
+    // Tapping another bubble should not cut off the first instruction.
+    if (play.id && !albumOpen) return stopVoice;
+  }, [play.id, albumOpen]);
 
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
@@ -128,7 +187,10 @@ export function App() {
   useEffect(() => {
     if (state.phase === 'feeding') { feedbackStarted.current = performance.now(); sound('success', muted); }
     if (state.phase === 'celebrating') sound('joy', muted);
-    if (state.phase === 'finished') sound('finish', muted);
+    if (state.phase === 'finished') {
+      sound('finish', muted);
+      if (!albumOpen) void speak('meal-finish', muted);
+    }
     if (meal && state.phase === 'ready' && state.mistakesInRound === 0) sound('enter', muted);
   }, [state.phase, state.roundIndex]);
 
@@ -172,22 +234,30 @@ export function App() {
     playDispatch({ type: 'tap' });
   }
   function openAlbum() {
+    if (!muted) unlockAudio(music.current);
     lastInteractionAt.current = Date.now();
     setIdleMotion(null);
     setAlbumOpen(true);
   }
   function visit(next: typeof place) {
     if (play.mode !== 'idle') return;
+    stopVoice();
     lastInteractionAt.current = Date.now();
     setIdleMotion(null);
     if (state.phase === 'finished') restart(true);
     else dispatch({ type: 'activity' });
     if (next === 'home' && meal) setFriend(animalId);
     if (state.phase === 'welcome' && next !== 'home') {
-      unlockAudio();
+      unlockAudio(music.current);
       if (!muted && !musicMuted) void music.current?.play().catch(() => {});
       dispatch({ type: 'start' });
     }
+    const cue = next === 'home' ? 'village-return' : next === 'games' ? 'play-choose' : null;
+    if (!muted && cue && !heard.current.has(cue)) {
+      heard.current.add(cue);
+      void speak(cue, muted);
+    }
+    if (next === 'garden') void speak(levels.every(n => n === 3) ? 'garden-music' : 'garden-water', muted);
     setPlace(next);
     sound('tap', muted);
   }
@@ -197,10 +267,16 @@ export function App() {
     sound('tap', muted);
   }
   function saveGarden(next: number[]) {
+    if (next.every(n => n === 0)) void speak('garden-replant', muted);
+    else if (next.every(n => n === 3)) void speak('garden-music', muted);
+    else if (!levels.includes(3) && next.includes(3)) void speak('garden-bloom', muted);
+    else if (levels.every(n => n === 0)) void speak('garden-sprout', muted);
     setLevels(next);
     try { localStorage.setItem(GARDEN_KEY, JSON.stringify(next)); } catch { /* Keep the garden in memory. */ }
   }
   function restart(continuePlay = false) {
+    stopVoice();
+    order.current = { round: -1, hinted: false };
     lastInteractionAt.current = Date.now();
     setPlace('meal');
     setFlight(null); setLayouts(makeLayouts()); setIdleMotion(null);
@@ -209,15 +285,16 @@ export function App() {
   }
   function toggleSound() {
     lastInteractionAt.current = Date.now();
-    unlockAudio();
+    unlockAudio(music.current);
     const next = !muted;
+    if (next) stopVoice();
     saveMuted(next); setMuted(next);
     if (next || musicMuted) music.current?.pause();
     else void music.current?.play().catch(() => {});
   }
   function toggleMusic() {
     lastInteractionAt.current = Date.now();
-    unlockAudio();
+    unlockAudio(music.current);
     const next = !musicMuted;
     saveMusicMuted(next); setMusicMuted(next);
     if (next || muted) music.current?.pause();
@@ -241,7 +318,7 @@ export function App() {
         </button>}</div>
       <div className="sound-controls" role="group" aria-label="소리 설정">
         <StickerButton count={stickers.ids.length} onClick={openAlbum} />
-        <button className="sound-button" aria-label={muted ? '효과음과 배경음악 켜기' : '효과음과 배경음악 끄기'} aria-pressed={muted} title="효과음과 배경음악" onPointerDown={event => event.stopPropagation()} onClick={toggleSound}><SoundMark muted={muted} /></button>
+        <button className="sound-button" aria-label={muted ? '목소리, 효과음과 배경음악 켜기' : '목소리, 효과음과 배경음악 끄기'} aria-pressed={muted} title="목소리, 효과음과 배경음악" onPointerDown={event => event.stopPropagation()} onClick={toggleSound}><SoundMark muted={muted} /></button>
         <button className="sound-button music-button" aria-label={musicMuted ? '배경음악 켜기' : '배경음악 끄기'} aria-pressed={musicMuted} title="배경음악만" onPointerDown={event => event.stopPropagation()} onClick={toggleMusic}><MusicMark muted={musicMuted} /></button>
       </div>
     </header>
@@ -264,7 +341,9 @@ export function App() {
       </div>
       {offlineReady && <span className="sr-only" role="status">인터넷 없이도 놀 수 있어요</span>}
     </section>}
-    {place === 'games' && play.mode === 'idle' && <Playground friend={friend} select={id => { setFriend(id); sound('enter', muted); }} launch={pick}/>}
+    {place === 'games' && play.mode === 'idle' && <Playground friend={friend} select={id => {
+      setFriend(id); sound('enter', muted); void speak(`friend-${id}`, muted);
+    }} launch={pick}/>}
     {place === 'garden' && <Garden levels={levels} change={saveGarden} muted={muted}/>}
     {playing && <section className={`play-screen ${play.mode !== 'idle' ? 'has-event' : ''}`}>
       <div className={`order-area ${state.idleHint ? 'idle-hint' : ''}`}>
